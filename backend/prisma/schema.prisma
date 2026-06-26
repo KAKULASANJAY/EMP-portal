@@ -1,0 +1,508 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  CEO
+  HR
+  SALES_MANAGER
+  ACCOUNTS_MANAGER
+  TEAM_LEAD
+  EMPLOYEE
+  INTERN
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  TERMINATED
+  ON_LEAVE
+}
+
+enum CandidateStatus {
+  APPLIED
+  SCREENING
+  INTERVIEW
+  EVALUATION
+  OFFER_EXTENDED
+  HIRED
+  REJECTED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum LeadStatus {
+  LEAD
+  QUALIFIED
+  PROPOSAL
+  NEGOTIATION
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum AssetType {
+  LAPTOP
+  MOBILE
+  SOFTWARE_LICENSE
+  OFFICE_EQUIPMENT
+  OTHER
+}
+
+model User {
+  id             String      @id // Firebase UID
+  email          String      @unique
+  name           String?
+  role           Role        @default(EMPLOYEE)
+  failedAttempts Int         @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  employee       Employee?
+  intern         Intern?
+  auditLogs      AuditLog[]
+}
+
+model Department {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  description String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  employees   Employee[]
+  projects    Project[]
+}
+
+model Employee {
+  id              String             @id @default(uuid())
+  userId          String?            @unique
+  user            User?              @relation(fields: [userId], references: [id])
+  firstName       String
+  lastName        String
+  email           String             @unique
+  phone           String?
+  departmentId    String
+  department      Department         @relation(fields: [departmentId], references: [id])
+  designation     String
+  joiningDate     DateTime
+  status          EmployeeStatus     @default(ACTIVE)
+  salary          Float?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  attendance      Attendance[]
+  leaveRequests   LeaveRequest[]
+  reviews         PerformanceReview[]
+  managedInterns  Intern[]            @relation("MentorInterns")
+  tasksAssigned   Task[]
+  assets          AssetAssignment[]
+  salaryStructure SalaryStructure?
+  payrolls        Payroll[]
+  goals           Goal[]
+  grievances      Grievance[]
+  exitClearance   ExitClearance?
+}
+
+model Intern {
+  id             String         @id @default(uuid())
+  userId         String?        @unique
+  user           User?          @relation(fields: [userId], references: [id])
+  firstName      String
+  lastName       String
+  email          String         @unique
+  phone          String?
+  joiningDate    DateTime
+  endDate        DateTime?
+  mentorId       String?
+  mentor         Employee?      @relation("MentorInterns", fields: [mentorId], references: [id])
+  status         EmployeeStatus @default(ACTIVE)
+  performance    Float?         // rating e.g. 1.0 to 5.0
+  certificateUrl String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  tasks          Task[]
+}
+
+model Attendance {
+  id         String   @id @default(uuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  date       DateTime @db.Date
+  checkIn    DateTime
+  checkOut   DateTime?
+  status     String   // "PRESENT", "ABSENT", "LATE"
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([employeeId, date])
+}
+
+model LeaveRequest {
+  id          String    @id @default(uuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  startDate   DateTime  @db.Date
+  endDate     DateTime  @db.Date
+  leaveType   String    // "SICK", "CASUAL", "ANNUAL", "MATERNITY", "PATERNITY"
+  reason      String
+  status      String    @default("PENDING") // "PENDING", "APPROVED", "REJECTED"
+  approvedBy  String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model PerformanceReview {
+  id          String   @id @default(uuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id])
+  reviewerId  String
+  reviewDate  DateTime
+  rating      Int      // 1 to 5
+  feedback    String
+  goals       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model JobPosting {
+  id           String      @id @default(uuid())
+  title        String
+  description  String
+  department   String
+  location     String
+  type         String      // "FULL_TIME", "PART_TIME", "INTERNSHIP", "CONTRACT"
+  status       String      @default("OPEN") // "OPEN", "CLOSED"
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  candidates   Candidate[]
+}
+
+model Candidate {
+  id           String          @id @default(uuid())
+  firstName    String
+  lastName     String
+  email        String
+  phone        String?
+  resumeUrl    String?
+  aiScore      Float?
+  aiAnalysis   String?         // AI generated summary or analysis details
+  jobPostingId String
+  jobPosting   JobPosting      @relation(fields: [jobPostingId], references: [id])
+  status       CandidateStatus @default(APPLIED)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  interviews   Interview[]
+}
+
+model Interview {
+  id          String    @id @default(uuid())
+  candidateId String
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  scheduledAt DateTime
+  interviewer String
+  type        String    // "TECHNICAL", "HR", "BEHAVIORAL"
+  feedback    String?
+  status      String    @default("SCHEDULED") // "SCHEDULED", "COMPLETED", "CANCELLED"
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Customer {
+  id          String   @id @default(uuid())
+  name        String
+  company     String?
+  email       String   @unique
+  phone       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  leads       Lead[]
+}
+
+model Lead {
+  id          String     @id @default(uuid())
+  title       String     // Lead interest description
+  value       Float      // estimated value
+  status      LeadStatus @default(LEAD)
+  customerId  String
+  customer    Customer   @relation(fields: [customerId], references: [id])
+  assignedTo  String?    // Salesperson ID/Name
+  notes       String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Project {
+  id           String      @id @default(uuid())
+  name         String
+  description  String?
+  startDate    DateTime
+  endDate      DateTime?
+  status       String      @default("PLANNING") // "PLANNING", "ACTIVE", "COMPLETED", "ON_HOLD"
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  tasks        Task[]
+}
+
+model Task {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  status      TaskStatus @default(TODO)
+  priority    String     @default("MEDIUM") // "LOW", "MEDIUM", "HIGH"
+  dueDate     DateTime?
+  projectId   String
+  project     Project    @relation(fields: [projectId], references: [id])
+  employeeId  String?
+  employee    Employee?  @relation(fields: [employeeId], references: [id])
+  internId    String?
+  intern      Intern?    @relation(fields: [internId], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Expense {
+  id          String   @id @default(uuid())
+  title       String
+  amount      Float
+  category    String   // "TRAVEL", "EQUIPMENT", "OFFICE", "MARKETING", "OTHER"
+  date        DateTime @db.Date
+  status      String   @default("PENDING") // "PENDING", "APPROVED", "REJECTED"
+  submittedBy String   // Employee Name or ID
+  receiptUrl  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Invoice {
+  id          String        @id @default(uuid())
+  invoiceNo   String        @unique
+  clientName  String
+  clientEmail String
+  amount      Float
+  issueDate   DateTime      @db.Date
+  dueDate     DateTime      @db.Date
+  status      InvoiceStatus @default(DRAFT)
+  items       Json          // List of items (description, quantity, rate, total)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Asset {
+  id           String            @id @default(uuid())
+  name         String
+  serialNumber String            @unique
+  type         AssetType
+  value        Float?
+  status       String            @default("AVAILABLE") // "AVAILABLE", "ASSIGNED", "MAINTENANCE", "RETIRED"
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  assignments  AssetAssignment[]
+  maintenances AssetMaintenance[]
+}
+
+model AssetAssignment {
+  id         String    @id @default(uuid())
+  assetId    String
+  asset      Asset     @relation(fields: [assetId], references: [id])
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  assignedAt DateTime  @default(now())
+  returnedAt DateTime?
+  notes      String?
+}
+
+model Document {
+  id          String            @id @default(uuid())
+  name        String
+  fileUrl     String
+  fileType    String
+  fileSize    Int
+  version     Int               @default(1)
+  category    String            // "CONTRACT", "POLICY", "EMPLOYEE", "AGREEMENT", "OTHER"
+  uploadedBy  String            // User Name or ID
+  status      String            @default("APPROVED") // "DRAFT", "APPROVED", "PUBLISHED", "ARCHIVED"
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  versions    DocumentVersion[]
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   // Recipient Firebase UID
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  details   String?
+  ipAddress String?
+  userAgent String?
+  status    String   @default("SUCCESS") // "SUCCESS", "FAILED"
+  createdAt DateTime @default(now())
+}
+
+// ==========================================
+// NEW MODELS ADDED FOR ENTERPRISE EXPANSION
+// ==========================================
+
+model SalaryStructure {
+  id         String   @id @default(uuid())
+  employeeId String   @unique
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  baseSalary Float
+  allowances Json     // e.g. { "housing": 500, "travel": 200 }
+  deductions Json     // e.g. { "tax": 300, "health": 150 }
+  bonuses    Json     // e.g. { "performance": 1000 }
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Payroll {
+  id             String   @id @default(uuid())
+  employeeId     String
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  month          Int
+  year           Int
+  basePaid       Float
+  allowancesPaid Float
+  deductionsPaid Float
+  bonusesPaid    Float
+  grossPaid      Float
+  netPaid        Float
+  status         String   // "DRAFT", "APPROVED", "PAID"
+  payslipUrl     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([employeeId, month, year])
+}
+
+model Goal {
+  id          String   @id @default(uuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  targetDate  DateTime
+  status      String   // "TODO", "IN_PROGRESS", "ACHIEVED", "MISSED"
+  weight      Float    @default(1.0)
+  rating      Float?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Grievance {
+  id              String    @id @default(uuid())
+  employeeId      String?
+  employee        Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  isAnonymous     Boolean   @default(false)
+  category        String    // "HARASSMENT", "DISCRIMINATION", "COMPENSATION", "WORK_ENVIRONMENT", "OTHER"
+  title           String
+  description     String
+  status          String    @default("OPEN") // "OPEN", "INVESTIGATING", "RESOLVED", "CLOSED"
+  assignedTo      String?
+  resolutionNotes String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model ExitClearance {
+  id                 String    @id @default(uuid())
+  employeeId         String    @unique
+  employee           Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  resignationDate    DateTime  @default(now())
+  noticePeriodDays   Int       @default(30)
+  targetExitDate     DateTime
+  status             String    @default("PENDING") // "PENDING", "MANAGER_APPROVED", "HR_APPROVED", "CLEARED"
+  clearanceChecklist Json      // e.g. { "itClearance": false, "financeClearance": false, "assetReturned": false }
+  exitInterviewNotes String?
+  finalSettlement    Float     @default(0.0)
+  settledAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model AssetMaintenance {
+  id          String   @id @default(uuid())
+  assetId     String
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  details     String
+  cost        Float
+  date        DateTime
+  performedBy String
+  status      String   // "PENDING", "COMPLETED"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model DocumentVersion {
+  id         String   @id @default(uuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  version    Int
+  fileUrl    String
+  fileSize   Int
+  changelog  String?
+  uploadedBy String
+  createdAt  DateTime @default(now())
+}
+
+model EmailMessage {
+  id             String   @id @default(uuid())
+  senderEmail    String
+  recipientEmail String
+  ccList         Json?    // Array of emails
+  bccList        Json?    // Array of emails
+  subject        String
+  body           String
+  attachments    Json?    // Array of { name, url, size }
+  status         String   @default("INBOX") // "INBOX", "SENT", "DRAFT", "STARRED", "TRASH"
+  isRead         Boolean  @default(false)
+  threadId       String?
+  category       String   @default("DIRECT") // "DIRECT", "BROADCAST", "ANNOUNCEMENT"
+  createdAt      DateTime @default(now())
+}
+
+model CalendarEvent {
+  id              String   @id @default(uuid())
+  title           String
+  description     String?
+  scheduledAt     DateTime
+  durationMinutes Int      @default(30)
+  location        String?
+  zoomLink        String?
+  attendees       Json     // Array of emails
+  organizerId     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
